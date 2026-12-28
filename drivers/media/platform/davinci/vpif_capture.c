@@ -397,7 +397,14 @@ static irqreturn_t vpif_channel_isr(int irq, void *dev_id)
 			/* Check the field format */
 			if (1 == ch->vpifparams.std_info.frm_fmt ||
 			    common->fmt.fmt.pix.field == V4L2_FIELD_NONE) {
-				/* Progressive mode */
+				/*
+				 * VPIF latches the buffer address at L1 (SPRUGJ9B,
+				 * section 2.3.2). Complete only a buffer whose
+				 * replacement was programmed on an earlier IRQ.
+				 */
+				if (common->cur_frm != common->next_frm)
+					vpif_process_buffer_complete(common);
+
 				spin_lock(&common->irqlock);
 				if (list_empty(&common->dma_queue)) {
 					spin_unlock(&common->irqlock);
@@ -405,12 +412,7 @@ static irqreturn_t vpif_channel_isr(int irq, void *dev_id)
 				}
 				spin_unlock(&common->irqlock);
 
-				if (!channel_first_int[i][channel_id]) {
-					vpif_schedule_next_buffer(common);
-					vpif_process_buffer_complete(common);
-				}
-
-				channel_first_int[i][channel_id] = 0;
+				vpif_schedule_next_buffer(common);
 			} else {
 				/**
 				 * Interlaced mode. If it is first interrupt, ignore
